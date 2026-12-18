@@ -1,0 +1,35 @@
+:root{--ink:#22252a;--muted:#6b7280;--accent:#0f766e;--line:#e5e7eb;--bg:#fdfdfb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.9;font-size:16px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:720px;margin:0 auto;padding:0 20px}
+header.site{padding:56px 0 8px;text-align:center}
+header.site .blog-title{font-size:28px;font-weight:700;letter-spacing:.04em;margin:0}
+header.site .blog-title a{color:var(--ink)}
+header.site .tagline{color:var(--muted);margin:8px 0 0;font-size:14px}
+nav.site{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:28px 0 40px;padding:10px 0;text-align:center;font-size:14px}
+nav.site a{margin:0 14px;color:var(--ink)}
+main{padding-bottom:64px}
+.intro{color:#3f444b}
+h2.chapter{font-size:20px;margin:48px 0 4px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+.chapter-desc{color:var(--muted);font-size:14px;margin:6px 0 16px}
+ol.posts{list-style:none;margin:0;padding:0}
+ol.posts li{display:flex;gap:16px;align-items:baseline;padding:12px 4px;border-bottom:1px solid var(--line)}
+ol.posts .num{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;min-width:3em}
+ol.posts .title{flex:1}
+ol.posts .meta{color:var(--muted);font-size:13px;white-space:nowrap}
+.empty{color:var(--muted);padding:12px 4px;border-bottom:1px solid var(--line)}
+article h1{font-size:26px;line-height:1.5;margin:8px 0 12px}
+article .meta{color:var(--muted);font-size:14px;margin-bottom:32px}
+article h2{font-size:20px;margin:40px 0 12px}
+article h3{font-size:17px;margin:32px 0 8px}
+article img{max-width:100%;height:auto}
+.breadcrumb{font-size:13px;color:var(--muted);margin-bottom:16px}
+.related{border-top:1px solid var(--line);margin-top:56px;padding-top:20px}
+.related h2{font-size:16px;margin:0 0 12px}
+.related ul{margin:0;padding-left:1.2em}
+.pager{display:flex;justify-content:space-between;gap:16px;margin-top:32px;font-size:14px}
+footer.site{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--muted);font-size:13px;text-align:center}
+footer.site a{margin:0 10px}
+@media(max-width:560px){header.site{padding-top:36px}article h1{font-size:22px}ol.posts li{flex-wrap:wrap;gap:4px 12px}}
