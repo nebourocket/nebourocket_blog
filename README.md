@@ -1,6 +1,6 @@
 # 少なく持って、深く進む
 
-寝坊ロケットのブログです。公開URL: https://nebourocket.github.io/nebourocket_blog/
+寝坊ロケットのブログです。公開URL: https://nebourocket.is-a.dev/nebourocket_blog/
 
 記事はMarkdownファイル1つで書けます。HTMLを手で触る必要はありません。
 `main` ブランチにpushすると、GitHub Actionsが自動でビルドしてGitHub Pagesに公開します。
@@ -41,7 +41,7 @@ description: 検索結果やSNSで表示される、記事の短い説明文で�
 
 ### 3. pushする（またはWeb画面でコミットする）
 
-`main` に入った時点で自動公開されます。数分後に https://nebourocket.github.io/nebourocket_blog/ に反映されます。
+`main` に入った時点で自動公開されます。数分後に https://nebourocket.is-a.dev/nebourocket_blog/ に反映されます。
 トップの章立て一覧・sitemap.xml・RSSも自動で更新されます。
 
 ## ローカルプレビュー

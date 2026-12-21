@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 OUT = ROOT / "_site"
-BASE = "https://nebourocket.github.io/nebourocket_blog"
+BASE = "https://nebourocket.is-a.dev/nebourocket_blog"
 SITE_NAME = "少なく持って、深く進む"
 TAGLINE = "寝坊ロケットのブログ。暮らし・体・研究・作ることの記録です。"
 DESCRIPTION = ("ミニマリストエンジニアで筋トレと海・宇宙が好きな大学院生、寝坊ロケットのブログ。"
