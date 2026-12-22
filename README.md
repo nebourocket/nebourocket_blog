@@ -2,7 +2,7 @@
 
 寝坊ロケットのブログです。公開URL: https://nebourocket.is-a.dev/nebourocket_blog/
 
-記事はMarkdownファイル1つで書けます。章立てや番号は不要で、書いた順に日付で並びます。
+記事はMarkdownファイル1つで書けます。書いた順に日付で並びます。
 
 ## 記事の書き方（これだけ）
 

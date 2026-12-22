@@ -134,34 +134,42 @@ def head(title, desc, url, og_type="website", extra=""):
 {extra}"""
 
 
-def page(title, desc, url, main, depth=0, og_type="website", extra=""):
+def page(title, desc, url, main, depth=0, og_type="website", extra="", hero="compact", narrow=False):
     root = "../" * depth
     home = root or "./"
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
 {head(title, desc, url, og_type, extra)}
+<link rel="stylesheet" href="{root}assets/hero.css">
 <link rel="stylesheet" href="{root}assets/style.css">
 </head>
 <body>
-<header class="site">
-<div class="sky" aria-hidden="true"><span class="stars"></span><span class="wave"></span></div>
-<div class="wrap">
-<p class="blog-title"><a href="{home}">{SITE_NAME}</a></p>
-<p class="tagline">{TAGLINE}</p>
+<header class="site{"" if hero == "full" else " compact"}">
+<div class="hero-inner">
+<div class="topbar">
+<span class="brand">NEBOU ROCKET<span class="dot">.</span></span>
 <nav class="site" aria-label="サイト内ナビゲーション">
 <a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a>
 </nav>
 </div>
+<div class="hero-copy">
+<span class="hero-kicker">COSMIC ALOHA</span>
+<p class="blog-title"><a href="{home}">少なく持って、<br><span class="accent">深く進む</span></a></p>
+<p class="tagline">{TAGLINE}</p>
+<div class="hero-badges"><span>ミニマリストとシンプリストの間</span><span>南国の島を目指して</span><span>Ride the Unknown</span></div>
+</div>
+</div>
 </header>
-<main class="wrap">
+<main class="wrap{" narrow" if narrow else ""}">
 {main}
 </main>
 <footer class="site">
 <div class="wrap">
-<p><a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a></p>
-<p class="foot-note">Cosmic Aloha / Ride the Unknown</p>
-<p>&copy; 寝坊ロケット</p>
+<nav aria-label="フッターナビゲーション"><a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a></nav>
+<p class="foot-big">Cosmic Aloha <span class="accent">/</span> Ride the Unknown</p>
+<p class="foot-note">持ち物は少なく、心はのんびり。波の音を聞きながら書いています。</p>
+<p class="copy">&copy; 寝坊ロケット</p>
 </div>
 </footer>
 </body>
@@ -177,13 +185,14 @@ def tag_links(tags, depth=0):
 def post_list(posts, depth=0):
     root = "../" * depth
     if not posts:
-        return ('<p class="empty">まだ記事がありません。波の音を聞きながら、'
-                '最初の一本を書くところです。</p>')
+        return ('<div class="empty"><span class="big">🌺</span>'
+                'まだ記事がありません。<br>波の音を聞きながら、最初の一本を書くところです。</div>')
     lis = []
     for p in posts:
         lis.append(
             f'<li><time datetime="{p["date"]}">{p["date"]}</time>'
             f'<span class="title"><a href="{root}posts/{p["slug"]}.html">{html.escape(p["title"])}</a></span>'
+            f'<p class="excerpt">{html.escape(p["description"][:90])}</p>'
             f'<span class="tags">{tag_links(p["tags"], depth)}</span></li>')
     return '<ul class="posts">' + "".join(lis) + "</ul>"
 
@@ -216,10 +225,10 @@ def build():
                                for t, n in counts.most_common())
                      + "</section>")
     intro = ('<section class="intro">'
-             "<p>持ち物は少なく、心はのんびり。ミニマリストとシンプリストの間で彷徨いながら、"
+             "<p>持ち物は少なく、心はのんびり。<strong>ミニマリストとシンプリストの間</strong>で彷徨いながら、"
              "南国の島で暮らす日を夢見るエンジニアの記録です。</p>"
              "<p>暮らしのこと、筋トレのこと、研究のこと、作ること。"
-             "章立ては決めず、思いついたときに、思いついた分だけ書いていきます。</p>"
+             "思いついたときに、思いついた分だけ、自由に書いていきます。</p>"
              "</section>")
     ld = ('<script type="application/ld+json">'
           f'{{"@context":"https://schema.org","@type":"Blog","name":"{SITE_NAME}",'
@@ -228,7 +237,7 @@ def build():
     (OUT / "index.html").write_text(
         page(f"{SITE_NAME}｜寝坊ロケットのブログ", DESCRIPTION, f"{BASE}/",
              intro + tag_cloud + '<h2 class="list-head">記事</h2>' + post_list(posts),
-             extra=ld), encoding="utf-8")
+             extra=ld, hero="full"), encoding="utf-8")
 
     # タグページ
     for t, tagged in by_tag.items():
@@ -271,7 +280,7 @@ def build():
 {pager}"""
         (OUT / "posts" / f"{p['slug']}.html").write_text(
             page(f"{p['title']}｜{SITE_NAME}", p["description"], p["url"], main,
-                 depth=1, og_type="article", extra=ld), encoding="utf-8")
+                 depth=1, og_type="article", extra=ld, narrow=True), encoding="utf-8")
 
     # about
     about_src = ROOT / "about.md"
@@ -284,7 +293,7 @@ def build():
         f"このブログについて｜{SITE_NAME}",
         "ブログ「少なく持って、深く進む」と筆者・寝坊ロケットについて。",
         f"{BASE}/about.html",
-        f"<article><h1>このブログについて</h1>\n{about_body}</article>", extra=ld),
+        f"<article><h1>このブログについて</h1>\n{about_body}</article>", extra=ld, narrow=True),
         encoding="utf-8")
 
     # sitemap / robots / RSS
