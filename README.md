@@ -2,47 +2,26 @@
 
 寝坊ロケットのブログです。公開URL: https://nebourocket.is-a.dev/nebourocket_blog/
 
-記事はMarkdownファイル1つで書けます。HTMLを手で触る必要はありません。
-`main` ブランチにpushすると、GitHub Actionsが自動でビルドしてGitHub Pagesに公開します。
+記事はMarkdownファイル1つで書けます。章立てや番号は不要で、書いた順に日付で並びます。
 
-## 記事の書き方（3ステップ）
+## 記事の書き方（これだけ）
 
-### 1. `posts/` にMarkdownファイルを作る
+1. `posts/_template.md` をコピーして、`posts/` に新しい名前で置く
+   （ファイル名は英小文字とハイフン。例: `posts/minimal-desk.md`。URLになります）
+2. `title` と本文を書く。`date` は書いた日、`tags` は思いつくものでOK
+3. Nebulaに「ブログ書いたよ」と声をかける（ビルドして公開に反映します）
 
-ファイル名は英小文字とハイフンで、記事の内容が分かるものにします（URLになります）。
-
-例: `posts/minimal-desk.md`
-
-GitHubのWeb画面でも作れます: リポジトリの `posts` フォルダ → 「Add file」→「Create new file」。
-
-### 2. frontmatterと本文を書く
-
-`posts/_template.md` をコピーして使うのが簡単です。
+frontmatterは全部省略もできます。その場合は本文の最初の `# 見出し` がタイトル、日付はビルドした日になります。最小形はこれだけです。
 
 ```markdown
----
-title: 記事のタイトル
-chapter: 暮らしを整える
-date: 2026-12-18
-description: 検索結果やSNSで表示される、記事の短い説明文です。
----
+# 今日の海は静かだった
 
-ここから本文を書きます。段落は空行で分けます。
-
-## 見出し
-
-- 箇条書きも使えます
-- **太字**や[リンク](https://note.com/nebourocket)も使えます
+本文をここに書きます。
 ```
 
-- `chapter` は次の4つのどれか: `暮らしを整える` / `体を整える` / `研究と書くこと` / `作ること`
-- 番号（001, 002, ...）と読了時間は自動で付きます。日付順に番号が振られます
-- `description` は省略できます（省略時は本文の冒頭が使われます）
-
-### 3. pushする（またはWeb画面でコミットする）
-
-`main` に入った時点で自動公開されます。数分後に https://nebourocket.is-a.dev/nebourocket_blog/ に反映されます。
-トップの章立て一覧・sitemap.xml・RSSも自動で更新されます。
+- `tags` はカンマ区切りで自由に。タグページが自動でできます
+- `description`（検索結果やSNSでの説明文）は省略可。省略時は本文の冒頭が使われます
+- 画像は `![説明](画像URL)` で貼れます
 
 ## ローカルプレビュー
 
@@ -50,18 +29,17 @@ description: 検索結果やSNSで表示される、記事の短い説明文で�
 python3 build.py && python3 -m http.server -d _site 8000
 ```
 
-ブラウザで http://localhost:8000 を開いてください（`build.py` はPython標準ライブラリだけで動きます）。
+`build.py` はPython標準ライブラリだけで動き、`_site/` と `docs/`（GitHub Pages配信）の両方を更新します。
 
 ## 構成
 
 - `posts/*.md` … 記事（`_` で始まるファイルはテンプレートで、公開されません）
 - `about.md` … 「このブログについて」ページ
 - `build.py` … サイト生成スクリプト
-- `assets/style.css` … スタイル
-- `_site/` … 生成物（Git管理外）
-- `.github/workflows/deploy.yml` … mainへのpushで自動公開
+- `assets/style.css` … スタイル（星空と海のテーマ）
+- `docs/` … 生成物（GitHub Pagesはここを配信）
 
 ## メモ
 
 - 外部スクリプト・外部フォント・解析タグは入れていません。読者のデータは外部に送信されません
-- コメント欄や投稿フォームはありません。書き込めるのはリポジトリ所有者だけです
+- コメント欄や投稿フォームはありません
