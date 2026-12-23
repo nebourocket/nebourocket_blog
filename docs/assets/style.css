@@ -67,3 +67,6 @@ footer.site nav{margin-bottom:10px}
 footer.site nav a{color:var(--muted);text-decoration:none;margin-right:18px}
 footer.site nav a:hover{color:var(--ink)}
 footer.site p{margin:0}
+#lang-toggle{background:none;border:1px solid #444;color:var(--muted);border-radius:999px;padding:2px 12px;font-size:13px;cursor:pointer;margin-left:18px}
+#lang-toggle:hover{color:var(--ink);border-color:#777}
+[hidden]{display:none!important}

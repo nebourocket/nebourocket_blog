@@ -23,6 +23,15 @@ TAGLINE = "少なく持って、筋トレして、波を待つ。南の島での
 DESCRIPTION = ("南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット。ミニマリストとシンプリストの間で彷徨うエンジニアの記録。"
                "南国の島でのんびり暮らす目標を叶えるまでの物語。暮らし・筋トレ・研究・作ることを、"
                "思いついたときに少しずつ書いていきます。")
+SITE_NAME_EN = "Waiting for Waves: A Minimalist Engineer's Blog Toward a Southern Island | Nebou Rocket"
+TAGLINE_EN = "Own less, train hard, wait for the waves. Notes from an engineer dreaming of a slow life on a southern island."
+DESCRIPTION_EN = ("Waiting for Waves: A Minimalist Engineer's Blog Toward a Southern Island | Nebou Rocket. "
+                  "Notes on minimal living, training, research, and making things, on the way to a slow life on a southern island.")
+
+
+def i18n_attrs(ja, en):
+    """日英切り替え用属性（assets/lang.js が textContent を差し替える）"""
+    return f'data-ja="{html.escape(ja, quote=True)}" data-en="{html.escape(en, quote=True)}"' 
 
 
 def parse_post(path):
@@ -48,6 +57,7 @@ def parse_post(path):
     plain = re.sub(r"[#>*`\-]", "", body)
     return {
         "slug": path.stem,
+        "lang": "en" if path.stem.endswith(".en") else "ja",
         "title": title,
         "date": meta.get("date", date.today().isoformat()),
         "tags": tags,
@@ -113,7 +123,7 @@ FAVICON = ("data:image/svg+xml," + quote(
     "</svg>"))
 
 
-def head(title, desc, url, og_type="website", extra=""):
+def head(title, desc, url, og_type="website", extra="", title_en=None, desc_en=None):
     return f"""<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title>
@@ -121,7 +131,7 @@ def head(title, desc, url, og_type="website", extra=""):
 <link rel="canonical" href="{url}">
 <link rel="icon" href="{FAVICON}">
 <meta property="og:type" content="{og_type}">
-<meta property="og:site_name" content="{SITE_NAME}">
+<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}">
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:url" content="{url}">
@@ -129,26 +139,38 @@ def head(title, desc, url, og_type="website", extra=""):
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="{html.escape(title)}">
 <meta name="twitter:description" content="{html.escape(desc)}">
-<link rel="alternate" type="application/rss+xml" title="{SITE_NAME} RSS" href="{BASE}/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="{html.escape(SITE_NAME, quote=True)} RSS" href="{BASE}/feed.xml">
 {extra}"""
 
 
-def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=False):
+def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=False,
+         title_en=None, desc_en=None):
     root = "../" * depth
     home = root or "./"
+    if title_en is None:
+        title_en = title.replace(SITE_NAME, SITE_NAME_EN).replace("このブログについて", "About")
+    if desc_en is None:
+        desc_en = DESCRIPTION_EN if desc == DESCRIPTION else desc
+    config = json.dumps({"titleJa": title, "titleEn": title_en, "descJa": desc,
+                         "descEn": desc_en, "siteJa": SITE_NAME, "siteEn": SITE_NAME_EN},
+                        ensure_ascii=False)
+    nav = (f'<a href="{home}" {i18n_attrs("記事", "Posts")}>記事</a>'
+           f'<a href="{root}about.html" {i18n_attrs("このブログについて", "About")}>このブログについて</a>'
+           '<a href="https://note.com/nebourocket">note</a>'
+           f'<a href="{root}feed.xml">RSS</a>')
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
-{head(title, desc, url, og_type, extra)}
+{head(title, desc, url, og_type, extra, title_en, desc_en)}
 <link rel="stylesheet" href="{root}assets/style.css">
 </head>
 <body>
 <header class="site">
 <div class="wrap">
-<p class="blog-title"><a href="{home}">{SITE_NAME}</a></p>
-<p class="tagline">{TAGLINE}</p>
+<p class="blog-title"><a href="{home}" {i18n_attrs(SITE_NAME, SITE_NAME_EN)}>{SITE_NAME}</a></p>
+<p class="tagline" {i18n_attrs(TAGLINE, TAGLINE_EN)}>{TAGLINE}</p>
 <nav class="site" aria-label="サイト内ナビゲーション">
-<a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a>
+{nav}<button type="button" id="lang-toggle" aria-label="Switch to English">English</button>
 </nav>
 </div>
 </header>
@@ -157,10 +179,12 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 </main>
 <footer class="site">
 <div class="wrap">
-<nav aria-label="フッターナビゲーション"><a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a></nav>
-<p>&copy; 寝坊ロケット</p>
+<nav aria-label="フッターナビゲーション">{nav}</nav>
+<p {i18n_attrs("© 寝坊ロケット", "© Nebou Rocket")}>&copy; 寝坊ロケット</p>
 </div>
 </footer>
+<script>window.__BLOG_I18N__ = {config};</script>
+<script src="{root}assets/lang.js" defer></script>
 </body>
 </html>
 """
@@ -173,11 +197,11 @@ def tag_links(tags, depth=0):
 def post_list(posts, depth=0):
     root = "../" * depth
     if not posts:
-        return '<p class="empty">まだ記事がありません。</p>'
+        return f'<p class="empty" {i18n_attrs("まだ記事がありません。", "No posts yet.")}>まだ記事がありません。</p>'
     lis = []
     for p in posts:
         lis.append(
-            f'<li><time datetime="{p["date"]}">{p["date"]}</time>'
+            f'<li data-post-lang="{p["lang"]}"><time datetime="{p["date"]}">{p["date"]}</time>'
             f'<span class="title"><a href="{root}posts/{p["slug"]}.html">{html.escape(p["title"])}</a></span>'
             f'<p class="excerpt">{html.escape(p["description"][:90])}</p>'
             f'<span class="tags">{tag_links(p["tags"], depth)}</span></li>')
@@ -212,10 +236,18 @@ def build():
                                for t, n in counts.most_common())
                      + "</section>")
     intro = ('<section class="intro">'
+             '<div data-lang-block="ja">'
              "<p>持ち物は少なく、心はのんびり。<strong>ミニマリストとシンプリストの間</strong>で彷徨いながら、"
              "南国の島で暮らす日を夢見るエンジニアの記録です。</p>"
              "<p>暮らしのこと、筋トレのこと、研究のこと、作ること。"
              "思いついたときに、思いついた分だけ、自由に書いていきます。</p>"
+             "</div>"
+             '<div data-lang-block="en" hidden>'
+             "<p>Own little, live slowly. Notes from an engineer drifting between "
+             "<strong>minimalist and simplist</strong>, dreaming of life on a southern island.</p>"
+             "<p>Daily life, training, research, and making things — written freely, "
+             "whenever something comes to mind.</p>"
+             "</div>"
              "</section>")
     ld = ('<script type="application/ld+json">'
           f'{{"@context":"https://schema.org","@type":"Blog","name":"{SITE_NAME}",'
@@ -223,17 +255,18 @@ def build():
           '</script>')
     (OUT / "index.html").write_text(
         page(SITE_NAME, DESCRIPTION, f"{BASE}/",
-             intro + tag_cloud + '<h2 class="list-head">記事</h2>' + post_list(posts),
-             extra=ld), encoding="utf-8")
+             intro + tag_cloud + f'<h2 class="list-head" {i18n_attrs("記事", "Posts")}>記事</h2>' + post_list(posts),
+             extra=ld, title_en=SITE_NAME_EN, desc_en=DESCRIPTION_EN), encoding="utf-8")
 
     # タグページ
     for t, tagged in by_tag.items():
         (OUT / "tags" / f"{t}.html").write_text(page(
             f"#{t}の記事｜{SITE_NAME}", f"タグ「{t}」の記事一覧です。",
             f"{BASE}/tags/{quote(t)}.html",
-            f'<nav class="breadcrumb"><a href="../">記事</a> &gt; #{html.escape(t)}</nav>'
+            f'<nav class="breadcrumb"><a href="../" {i18n_attrs("記事", "Posts")}>記事</a> &gt; #{html.escape(t)}</nav>'
             f'<h1 class="list-head">#{html.escape(t)}</h1>' + post_list(tagged, depth=1),
-            depth=1), encoding="utf-8")
+            depth=1, title_en=f"Posts tagged #{t} | {SITE_NAME_EN}",
+            desc_en=f"Posts tagged {t}."), encoding="utf-8")
 
     # 記事ページ
     for i, p in enumerate(posts):
@@ -248,7 +281,7 @@ def build():
         related = [q for q in posts if q is not p and set(q["tags"]) & set(p["tags"])][:3]
         rel = ""
         if related:
-            rel = ('<aside class="related"><h2>近いテーマの記事</h2><ul>' + "".join(
+            rel = (f'<aside class="related"><h2 {i18n_attrs("近いテーマの記事", "Related posts")}>近いテーマの記事</h2><ul>' + "".join(
                 f'<li><a href="{q["slug"]}.html">{html.escape(q["title"])}</a></li>'
                 for q in related) + "</ul></aside>")
         ld = ('<script type="application/ld+json">'
@@ -260,18 +293,21 @@ def build():
               '</script>')
         main = f"""<article>
 <h1>{html.escape(p["title"])}</h1>
-<p class="meta"><time datetime="{p["date"]}">{p["date"]}</time>｜読了時間 約{p["minutes"]}分 {tag_links(p["tags"], depth=1)}</p>
+<p class="meta"><time datetime="{p["date"]}">{p["date"]}</time><span {i18n_attrs(f"｜読了時間 約{p['minutes']}分", f" | {p['minutes']} min read")}>｜読了時間 約{p["minutes"]}分</span> {tag_links(p["tags"], depth=1)}</p>
 {md_to_html(p["body"])}
 </article>
 {rel}
 {pager}"""
         (OUT / "posts" / f"{p['slug']}.html").write_text(
             page(f"{p['title']}｜{SITE_NAME}", p["description"], p["url"], main,
-                 depth=1, og_type="article", extra=ld, narrow=True), encoding="utf-8")
+                 depth=1, og_type="article", extra=ld, narrow=True,
+                 title_en=f"{p['title']} | {SITE_NAME_EN}"), encoding="utf-8")
 
     # about
     about_src = ROOT / "about.md"
     about_body = md_to_html(about_src.read_text(encoding="utf-8")) if about_src.exists() else ""
+    about_en_src = ROOT / "about.en.md"
+    about_body_en = md_to_html(about_en_src.read_text(encoding="utf-8")) if about_en_src.exists() else about_body
     ld = ('<script type="application/ld+json">'
           f'{{"@context":"https://schema.org","@type":"AboutPage","name":"このブログについて",'
           f'"url":"{BASE}/about.html","inLanguage":"ja",'
@@ -280,7 +316,11 @@ def build():
         f"このブログについて｜{SITE_NAME}",
         "ブログ「南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット」と筆者・寝坊ロケットについて。",
         f"{BASE}/about.html",
-        f"<article><h1>このブログについて</h1>\n{about_body}</article>", extra=ld, narrow=True),
+        (f'<article><h1 {i18n_attrs("このブログについて", "About")}>このブログについて</h1>'
+         f'<div data-lang-block="ja">{about_body}</div>'
+         f'<div data-lang-block="en" hidden>{about_body_en}</div></article>'),
+        extra=ld, narrow=True, title_en=f"About | {SITE_NAME_EN}",
+        desc_en=f"About this blog, \"{SITE_NAME_EN}\", and its author, Nebou Rocket."),
         encoding="utf-8")
 
     # sitemap / robots / RSS
