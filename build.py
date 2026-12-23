@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from urllib.parse import quote
+from seo import (absolute_url, head_metadata, home_graph, article_graph, about_graph, json_ld, sitemap_xml)
 
 ROOT = Path(__file__).parent
 OUT = ROOT / "_site"
@@ -58,6 +59,12 @@ def parse_post(path):
         else:
             title = path.stem.replace("-", " ")
     tags = [t.strip() for t in re.split(r"[,、]", meta.get("tags", "")) if t.strip()]
+    for tag in tags:
+        if tag in {".", ".."} or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in tag):
+            raise ValueError("Invalid tag filename")
+    for key in ("date", "updated"):
+        if key in meta and (not re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta[key]) or date.fromisoformat(meta[key]).isoformat() != meta[key]):
+            raise ValueError("Expected date/updated in YYYY-MM-DD format")
     plain = re.sub(r"!?\[([^\]]*)\]\([^)]+\)", r"\1", body)
     plain = re.sub(r"[#>*`\-]", "", plain)
     return {
@@ -65,6 +72,8 @@ def parse_post(path):
         "lang": "en" if path.stem.endswith(".en") else "ja",
         "title": title,
         "date": meta.get("date", date.today().isoformat()),
+        "published": meta.get("date"),
+        "modified": meta.get("updated"),
         "tags": tags,
         "description": meta.get("description", plain.replace("\n", " ")[:110]),
         "body": body,
@@ -160,9 +169,21 @@ def translate_text(text):
     return out.strip()
 
 
+def code_fence_open(line):
+    """Markdownのコードフェンスを認識し、区切りと情報文字列を返す。"""
+    m = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", line)
+    if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+        return m
+    return None
+
+
+def code_fence_close(line, fence):
+    return re.fullmatch(r" {0,3}" + re.escape(fence[0]) + r"{" + str(len(fence)) + r",}[ \t]*", line) is not None
+
+
 def translate_markdown(md):
     """Markdownの構造（見出し・リスト・引用・コード）を保ったまま英訳する。"""
-    out, para, in_code = [], [], False
+    out, para, fence = [], [], None
 
     def flush_para():
         if para:
@@ -174,12 +195,14 @@ def translate_markdown(md):
 
     for line in md.splitlines():
         stripped = line.strip()
-        if stripped.startswith("```"):
-            flush_para()
-            in_code = not in_code
+        if fence is not None:
             out.append(line)
+            if code_fence_close(line, fence):
+                fence = None
             continue
-        if in_code:
+        if opening := code_fence_open(line):
+            flush_para()
+            fence = opening.group(1)
             out.append(line)
             continue
         if not stripped:
@@ -241,17 +264,62 @@ def english_version(post, en_posts):
     return result
 
 
+def safe_markdown_url(value, *, image=False):
+    """Accept ordinary HTTP(S), same-site relative paths and fragments; reject active URLs."""
+    if not value or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c == "\\" for c in value):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        decoded = urllib.parse.unquote(value)
+        decoded_parts = urllib.parse.urlsplit(decoded)
+        if any(ord(c) < 32 or ord(c) == 127 or c == "\\" for c in decoded):
+            return None
+        if parsed.scheme:
+            if parsed.scheme.lower() not in {"https", "http"} or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+                return None
+            _ = parsed.port
+        elif parsed.netloc or decoded_parts.scheme or decoded_parts.netloc or decoded.startswith("//"):
+            return None
+        return html.escape(value, quote=True)
+    except ValueError:
+        return None
+
+
 def inline(s):
-    s = html.escape(s)
-    s = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", r'<img src="\2" alt="\1" loading="lazy">', s)
-    s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', s)
-    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
-    return s
+    # Tokenize before escaping so later substitutions cannot modify generated attributes.
+    token = re.compile(r"(!?\[([^\]]*)\]\(([^)\n]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)")
+    out, pos = [], 0
+    for m in token.finditer(s):
+        out.append(html.escape(s[pos:m.start()]))
+        if m.group(3) is not None:
+            image = m.group(1).startswith("!")
+            url = safe_markdown_url(m.group(3), image=image)
+            label = html.escape(m.group(2), quote=True)
+            if url is None:
+                out.append(html.escape(m.group(0)))
+            elif image:
+                out.append(f'<img src="{url}" alt="{label}" loading="lazy">')
+            else:
+                out.append(f'<a href="{url}">{label}</a>')
+        elif m.group(4) is not None:
+            out.append(f'<code>{html.escape(m.group(4))}</code>')
+        else:
+            out.append(f'<strong>{html.escape(m.group(5))}</strong>')
+        pos = m.end()
+    out.append(html.escape(s[pos:]))
+    return "".join(out)
 
 
 def md_to_html(md):
     out, para, lst = [], [], None
+    fence, code_lines, code_language = None, [], ""
+
+    def flush_code():
+        nonlocal fence, code_lines, code_language
+        language = f' class="language-{code_language}"' if code_language else ""
+        code = html.escape("\n".join(code_lines))
+        out.append(f'<pre tabindex="0"><code{language}>{code}</code></pre>')
+        fence, code_lines, code_language = None, [], ""
 
     def flush():
         nonlocal para, lst
@@ -264,6 +332,18 @@ def md_to_html(md):
             lst = None
 
     for line in md.splitlines():
+        if fence is not None:
+            if code_fence_close(line, fence):
+                flush_code()
+            else:
+                code_lines.append(line)
+            continue
+        if opening := code_fence_open(line):
+            flush()
+            fence = opening.group(1)
+            info = opening.group(2).strip().split(maxsplit=1)
+            code_language = info[0] if info and re.fullmatch(r"[A-Za-z0-9_.+-]+", info[0]) else ""
+            continue
         line = line.rstrip()
         if not line.strip():
             flush()
@@ -286,6 +366,8 @@ def md_to_html(md):
             if lst:
                 flush()
             para.append(line.strip())
+    if fence is not None:
+        flush_code()
     flush()
     return "\n".join(out)
 
@@ -297,28 +379,16 @@ FAVICON = ("data:image/svg+xml," + quote(
     "</svg>"))
 
 
-def head(title, desc, url, og_type="website", extra="", title_en=None, desc_en=None):
-    return f"""<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)}</title>
-<meta name="description" content="{html.escape(desc)}">
-<link rel="canonical" href="{url}">
-<link rel="icon" href="{FAVICON}">
-<meta property="og:type" content="{og_type}">
-<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}">
-<meta property="og:title" content="{html.escape(title)}">
-<meta property="og:description" content="{html.escape(desc)}">
-<meta property="og:url" content="{url}">
-<meta property="og:locale" content="ja_JP">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{html.escape(title)}">
-<meta name="twitter:description" content="{html.escape(desc)}">
-<link rel="alternate" type="application/rss+xml" title="{html.escape(SITE_NAME, quote=True)} RSS" href="{BASE}/feed.xml">
-{extra}"""
+def head(title, desc, url, og_type="website", extra="", title_en=None, desc_en=None,
+         published=None, modified=None):
+    return head_metadata(title, desc, url, SITE_NAME, BASE, og_type=og_type,
+                         published=published, modified=modified,
+                         image=absolute_url(BASE, "assets/social-card.png"),
+                         image_alt="寝坊ロケットのブログ") + "\n" + extra
 
 
 def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=False,
-         title_en=None, desc_en=None):
+         title_en=None, desc_en=None, published=None, modified=None):
     root = "../" * depth
     home = root or "./"
     if title_en is None:
@@ -328,6 +398,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
     config = json.dumps({"titleJa": title, "titleEn": title_en, "descJa": desc,
                          "descEn": desc_en, "siteJa": SITE_NAME, "siteEn": SITE_NAME_EN},
                         ensure_ascii=False)
+    config = config.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     nav = (f'<a href="{home}" {i18n_attrs("記事", "Posts")}>記事</a>'
            f'<a href="{root}about.html" {i18n_attrs("このブログについて", "About")}>このブログについて</a>'
            '<a href="https://note.com/nebourocket">note</a>'
@@ -335,7 +406,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
-{head(title, desc, url, og_type, extra, title_en, desc_en)}
+{head(title, desc, url, og_type, extra, title_en, desc_en, published, modified)}
 <link rel="stylesheet" href="{root}assets/style.css">
 </head>
 <body>
@@ -397,9 +468,13 @@ def pixel_surfer():
             "</svg></div>")
 
 
+def quote_segment(value):
+    return quote(value, safe="")
+
+
 def tag_links(tags, depth=0):
     root = "../" * depth
-    return "".join(f'<a class="tag" href="{root}tags/{quote(t)}.html">#{html.escape(t)}</a>' for t in tags)
+    return "".join(f'<a class="tag" href="{root}tags/{quote_segment(t)}.html">#{html.escape(t)}</a>' for t in tags)
 
 
 def post_list(posts, depth=0):
@@ -412,8 +487,8 @@ def post_list(posts, depth=0):
         en_title = en.get("title", p["title"])
         en_desc = en.get("description", p["description"])
         lis.append(
-            f'<li><time datetime="{p["date"]}">{p["date"]}</time>'
-            f'<span class="title"><a href="{root}posts/{p["slug"]}.html">'
+            f'<li><time datetime="{html.escape(p["date"], quote=True)}">{html.escape(p["date"], quote=True)}</time>'
+            f'<span class="title"><a href="{root}posts/{quote_segment(p["slug"])}.html">'
             f'<span data-lang-block="ja">{html.escape(p["title"])}</span>'
             f'<span data-lang-block="en" hidden>{html.escape(en_title)}</span></a></span>'
             f'<p class="excerpt"><span data-lang-block="ja">{html.escape(p["description"][:90])}</span>'
@@ -435,7 +510,7 @@ def build():
     for p in posts:
         p["en"] = english_version(p, en_posts)
     for p in posts:
-        p["url"] = f"{BASE}/posts/{p['slug']}.html"
+        p["url"] = absolute_url(BASE, f"posts/{p['slug']}.html")
     by_tag = defaultdict(list)
     for p in posts:
         for t in p["tags"]:
@@ -453,11 +528,12 @@ def build():
     if by_tag:
         counts = Counter({t: len(v) for t, v in by_tag.items()})
         tag_cloud = ('<section class="tagcloud" aria-label="タグ">'
-                     + "".join(f'<a class="tag" href="tags/{quote(t)}.html">#{html.escape(t)}'
+                     + "".join(f'<a class="tag" href="tags/{quote_segment(t)}.html">#{html.escape(t)}'
                                f'<span class="count">{n}</span></a>'
                                for t, n in counts.most_common())
                      + "</section>")
     intro = ('<section class="intro">'
+             f'<h1 class="home-heading" {i18n_attrs("ミニマリストエンジニアのブログ", "A minimalist engineer’s blog")}>ミニマリストエンジニアのブログ</h1>'
              '<div data-lang-block="ja">'
              "<p>持ち物は少なく、心はのんびり。<strong>ミニマリストとシンプリストの間</strong>で彷徨いながら、"
              "南国の島で暮らす日を夢見るエンジニアの記録です。</p>"
@@ -471,10 +547,7 @@ def build():
              "whenever something comes to mind.</p>"
              "</div>"
              "</section>")
-    ld = ('<script type="application/ld+json">'
-          f'{{"@context":"https://schema.org","@type":"Blog","name":"{SITE_NAME}",'
-          f'"url":"{BASE}/","inLanguage":"ja","author":{{"@type":"Person","name":"寝坊ロケット"}}}}'
-          '</script>')
+    ld = json_ld(home_graph(BASE, SITE_NAME, DESCRIPTION))
     (OUT / "index.html").write_text(
         page(SITE_NAME, DESCRIPTION, f"{BASE}/",
              intro + tag_cloud + f'<h2 class="list-head" {i18n_attrs("記事", "Posts")}>記事</h2>' + post_list(posts),
@@ -484,7 +557,7 @@ def build():
     for t, tagged in by_tag.items():
         (OUT / "tags" / f"{t}.html").write_text(page(
             f"#{t}の記事｜{SITE_NAME}", f"タグ「{t}」の記事一覧です。",
-            f"{BASE}/tags/{quote(t)}.html",
+            f"{BASE}/tags/{quote_segment(t)}.html",
             f'<nav class="breadcrumb"><a href="../" {i18n_attrs("記事", "Posts")}>記事</a> &gt; #{html.escape(t)}</nav>'
             f'<h1 class="list-head">#{html.escape(t)}</h1>' + post_list(tagged, depth=1),
             depth=1, title_en=f"Posts tagged #{t} | {SITE_NAME_EN}",
@@ -500,27 +573,23 @@ def build():
                     f'<span data-lang-block="en" hidden>{html.escape(en_t)}</span>')
 
         pager = '<nav class="pager" aria-label="前後の記事">'
-        pager += (f'<a href="{older["slug"]}.html">&larr; {bi_title(older)}</a>'
+        pager += (f'<a href="{quote_segment(older["slug"])}.html">&larr; {bi_title(older)}</a>'
                   if older else "<span></span>")
-        pager += (f'<a href="{newer["slug"]}.html">{bi_title(newer)} &rarr;</a>'
+        pager += (f'<a href="{quote_segment(newer["slug"])}.html">{bi_title(newer)} &rarr;</a>'
                   if newer else "<span></span>")
         pager += "</nav>"
         related = [q for q in posts if q is not p and set(q["tags"]) & set(p["tags"])][:3]
         rel = ""
         if related:
             rel = (f'<aside class="related"><h2 {i18n_attrs("近いテーマの記事", "Related posts")}>近いテーマの記事</h2><ul>' + "".join(
-                f'<li><a href="{q["slug"]}.html">{bi_title(q)}</a></li>'
+                f'<li><a href="{quote_segment(q["slug"])}.html">{bi_title(q)}</a></li>'
                 for q in related) + "</ul></aside>")
-        ld = ('<script type="application/ld+json">'
-              f'{{"@context":"https://schema.org","@type":"BlogPosting",'
-              f'"headline":{json.dumps(p["title"], ensure_ascii=False)},'
-              f'"datePublished":"{p["date"]}","inLanguage":"ja","url":"{p["url"]}",'
-              f'"author":{{"@type":"Person","name":"寝坊ロケット"}},'
-              f'"isPartOf":{{"@type":"Blog","name":"{SITE_NAME}","url":"{BASE}/"}}}}'
-              '</script>')
+        ld = json_ld(article_graph(BASE, SITE_NAME, p["url"], p["title"], p["description"],
+                                   published=p.get("published"), modified=p.get("modified"),
+                                   language=p["lang"]))
         en = p.get("en") or {"title": p["title"], "description": p["description"],
                               "body": p["body"]}
-        meta = (f'<p class="meta"><time datetime="{p["date"]}">{p["date"]}</time>'
+        meta = (f'<p class="meta"><time datetime="{html.escape(p["date"], quote=True)}">{html.escape(p["date"], quote=True)}</time>'
                 f'<span {i18n_attrs(f"｜読了時間 約{p["minutes"]}分", f" | {p["minutes"]} min read")}>'
                 f'｜読了時間 約{p["minutes"]}分</span> {tag_links(p["tags"], depth=1)}</p>')
         main = f"""<article>
@@ -541,17 +610,15 @@ def build():
             page(f"{p['title']}｜{SITE_NAME}", p["description"], p["url"], main,
                  depth=1, og_type="article", extra=ld, narrow=True,
                  title_en=f"{en['title']} | {SITE_NAME_EN}",
-                 desc_en=en["description"]), encoding="utf-8")
+                 desc_en=en["description"], published=p.get("published"),
+                 modified=p.get("modified")), encoding="utf-8")
 
     # about
     about_src = ROOT / "about.md"
     about_body = md_to_html(about_src.read_text(encoding="utf-8")) if about_src.exists() else ""
     about_en_src = ROOT / "about.en.md"
     about_body_en = md_to_html(about_en_src.read_text(encoding="utf-8")) if about_en_src.exists() else about_body
-    ld = ('<script type="application/ld+json">'
-          f'{{"@context":"https://schema.org","@type":"AboutPage","name":"このブログについて",'
-          f'"url":"{BASE}/about.html","inLanguage":"ja",'
-          f'"author":{{"@type":"Person","name":"寝坊ロケット"}}}}</script>')
+    ld = json_ld(about_graph(BASE, SITE_NAME))
     (OUT / "about.html").write_text(page(
         f"このブログについて｜{SITE_NAME}",
         "ブログ「南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット」と筆者・寝坊ロケットについて。",
@@ -564,15 +631,11 @@ def build():
         encoding="utf-8")
 
     # sitemap / robots / RSS
-    today = date.today().isoformat()
-    urls = [(f"{BASE}/", today), (f"{BASE}/about.html", today)] + \
-           [(p["url"], p["date"]) for p in posts] + \
-           [(f"{BASE}/tags/{quote(t)}.html", today) for t in by_tag]
-    (OUT / "sitemap.xml").write_text(
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        "".join(f"<url><loc>{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls) +
-        "</urlset>\n", encoding="utf-8")
+    # Only publish a lastmod when the author supplied a real date; build time is not content time.
+    urls = [(absolute_url(BASE), None), (absolute_url(BASE, "about.html"), None)] + \
+           [(p["url"], p.get("modified") or p.get("published")) for p in posts] + \
+           [(absolute_url(BASE, f"tags/{t}.html"), None) for t in by_tag]
+    (OUT / "sitemap.xml").write_text(sitemap_xml(urls), encoding="utf-8")
     (OUT / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n", encoding="utf-8")
     items = ""
