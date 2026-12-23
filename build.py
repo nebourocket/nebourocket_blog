@@ -525,6 +525,15 @@ def build():
     shutil.copytree(ROOT / "assets", OUT / "assets")
     (OUT / ".nojekyll").write_text("")
 
+    # Search Consoleの所有権確認ファイルは生成時にも維持する。
+    for verification in sorted((ROOT / "verification").glob("google*.html")):
+        if not re.fullmatch(r"google[0-9a-f]+\.html", verification.name):
+            raise ValueError("Invalid Google verification filename")
+        expected = ("google-site-verification: " + verification.name).encode("ascii")
+        if verification.read_bytes().strip() != expected:
+            raise ValueError("Invalid Google verification contents")
+        shutil.copyfile(verification, OUT / verification.name)
+
     # トップ: 紹介＋タグ＋新しい順の記事一覧
     tag_cloud = ""
     if by_tag:

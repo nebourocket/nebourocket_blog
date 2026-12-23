@@ -13,6 +13,20 @@ import build
 
 
 class DesignTest(unittest.TestCase):
+    def test_google_verification_file_survives_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "posts").mkdir()
+            (root / "verification").mkdir()
+            copytree(Path(build.__file__).resolve().parent / "assets", root / "assets")
+            name = "google0123456789abcdef.html"
+            content = f"google-site-verification: {name}\n"
+            (root / "verification" / name).write_text(content)
+            with patch.multiple(build, ROOT=root, OUT=root/"_site", DOCS=root/"docs", TRANSLATIONS=root/"translations"), patch.dict(os.environ, {"BLOG_NO_TRANSLATE":"1"}):
+                build.build()
+            self.assertEqual((root/"docs"/name).read_text(), content)
+            self.assertNotIn(name, (root/"docs/sitemap.xml").read_text())
+
     def test_versioned_asset_urls(self):
         output = build.page("t", "d", build.BASE + "/test.html", "<p>safe</p>")
         root = Path(build.__file__).resolve().parent / "assets"
