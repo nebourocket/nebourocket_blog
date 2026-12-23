@@ -36,7 +36,7 @@ python3 build.py && python3 -m http.server -d _site 8000
 - `posts/*.md` … 記事（`_` で始まるファイルはテンプレートで、公開されません）
 - `about.md` … 「このブログについて」ページ
 - `build.py` … サイト生成スクリプト
-- `assets/style.css` … スタイル（星空と海のテーマ）
+- `assets/style.css` … スタイル（黒基調のシンプルなテーマ）
 - `docs/` … 生成物（GitHub Pagesはここを配信）
 
 ## メモ
