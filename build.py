@@ -391,6 +391,8 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
          title_en=None, desc_en=None, published=None, modified=None):
     root = "../" * depth
     home = root or "./"
+    css_version = hashlib.sha256((ROOT / "assets/style.css").read_bytes()).hexdigest()[:12]
+    js_version = hashlib.sha256((ROOT / "assets/lang.js").read_bytes()).hexdigest()[:12]
     if title_en is None:
         title_en = title.replace(SITE_NAME, SITE_NAME_EN).replace("このブログについて", "About")
     if desc_en is None:
@@ -407,7 +409,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 <html lang="ja">
 <head>
 {head(title, desc, url, og_type, extra, title_en, desc_en, published, modified)}
-<link rel="stylesheet" href="{root}assets/style.css">
+<link rel="stylesheet" href="{root}assets/style.css?v={css_version}">
 </head>
 <body>
 <header class="site">
@@ -431,7 +433,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 </div>
 </footer>
 <script>window.__BLOG_I18N__ = {config};</script>
-<script src="{root}assets/lang.js" defer></script>
+<script src="{root}assets/lang.js?v={js_version}" defer></script>
 </body>
 </html>
 """
