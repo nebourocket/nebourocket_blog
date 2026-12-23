@@ -4,10 +4,14 @@
 使い方: python3 build.py  -> _site/ と docs/ に生成
 記事: posts/*.md（frontmatterは title / date / tags / description、全部省略可）
 """
+import hashlib
 import html
 import json
+import os
 import re
 import shutil
+import urllib.parse
+import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from email.utils import format_datetime
@@ -54,7 +58,8 @@ def parse_post(path):
         else:
             title = path.stem.replace("-", " ")
     tags = [t.strip() for t in re.split(r"[,、]", meta.get("tags", "")) if t.strip()]
-    plain = re.sub(r"[#>*`\-]", "", body)
+    plain = re.sub(r"!?\[([^\]]*)\]\([^)]+\)", r"\1", body)
+    plain = re.sub(r"[#>*`\-]", "", plain)
     return {
         "slug": path.stem,
         "lang": "en" if path.stem.endswith(".en") else "ja",
@@ -65,6 +70,175 @@ def parse_post(path):
         "body": body,
         "minutes": max(1, -(-len(plain) // 500)),
     }
+
+
+# ---- 日本語記事の自動英訳 -------------------------------------------------
+# 日本語で書くだけで英語版を用意する。翻訳結果は translations/<slug>.en.json
+# にキャッシュし、原文が変わったときだけ訳し直す。posts/<slug>.en.md が
+# あればそちらを優先する（手で直したいときは .en.md を置く）。
+# 翻訳APIはキー不要の無料エンドポイント（Google翻訳 -> MyMemory の順）。
+# どちらも失敗したら英語表示も日本語のまま（フォールバック）で、次回ビルドで再試行。
+TRANSLATIONS = ROOT / "translations"
+
+
+def _translate_chunk(text):
+    """1チャンクを英訳する。失敗したら None。"""
+    if not re.search(r"[ぁ-んァ-ヶ一-龠]", text):
+        return text  # 日本語が無ければそのまま
+    # 1) Google翻訳（キー不要）
+    try:
+        q = urllib.parse.urlencode(
+            {"client": "gtx", "sl": "ja", "tl": "en", "dt": "t", "q": text})
+        req = urllib.request.Request(
+            "https://translate.googleapis.com/translate_a/single?" + q,
+            headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        out = "".join(seg[0] for seg in data[0] if seg and seg[0])
+        if out.strip():
+            return out
+    except Exception:
+        pass
+    # 2) MyMemory（キー不要、短い文向け）
+    if len(text) <= 450:
+        try:
+            q = urllib.parse.urlencode({"q": text, "langpair": "ja|en"})
+            with urllib.request.urlopen(
+                    "https://api.mymemory.translated.net/get?" + q, timeout=15) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            out = data.get("responseData", {}).get("translatedText", "")
+            if out.strip() and "QUERY LENGTH LIMIT" not in out:
+                return out
+        except Exception:
+            pass
+    return None
+
+
+def translate_text(text):
+    """文ごとに区切って英訳する。1つでも失敗したら None。"""
+    text = text.strip()
+    if not text:
+        return text
+    # URL・画像・インラインコードは訳さずに守る
+    protected = []
+
+    def protect(m):
+        protected.append(m.group(0))
+        return f"⟦{len(protected) - 1}⟧"
+
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", protect, text)          # 画像
+    urls = re.findall(r"\[[^\]]+\]\(([^)]+)\)", text)              # リンク先URLを覚える
+    text = re.sub(r"(\[[^\]]+\])\([^)]+\)", r"\1⟦URL⟧", text)
+    text = re.sub(r"`[^`]+`", protect, text)                       # インラインコード
+    text = re.sub(r"https?://\S+", protect, text)                  # 裸URL
+
+    # 文単位に分けて1200字以内のチャンクにする
+    sentences = re.split(r"(?<=[。！？])\s*", text)
+    chunks, cur = [], ""
+    for s in sentences:
+        if len(cur) + len(s) > 1200 and cur:
+            chunks.append(cur)
+            cur = s
+        else:
+            cur += s
+    if cur:
+        chunks.append(cur)
+
+    out_chunks = []
+    for chunk in chunks:
+        translated = _translate_chunk(chunk)
+        if translated is None:
+            return None
+        out_chunks.append(translated)
+    out = " ".join(out_chunks)
+    # リンク先URLを戻す
+    for url in urls:
+        out = out.replace("⟦URL⟧", f"({url})", 1)
+    out = out.replace("⟦URL⟧", "")
+    for i, original in enumerate(protected):
+        out = out.replace(f"⟦{i}⟧", original)
+    return out.strip()
+
+
+def translate_markdown(md):
+    """Markdownの構造（見出し・リスト・引用・コード）を保ったまま英訳する。"""
+    out, para, in_code = [], [], False
+
+    def flush_para():
+        if para:
+            translated = translate_text("".join(para))
+            if translated is None:
+                raise RuntimeError("translation failed")
+            out.append(translated)
+            para.clear()
+
+    for line in md.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            flush_para()
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        if not stripped:
+            flush_para()
+            out.append("")
+            continue
+        m = re.match(r"(#{1,6}\s+|[-*]\s+|\d+\.\s+|>\s+)(.*)", stripped)
+        if m:
+            flush_para()
+            translated = translate_text(m.group(2))
+            if translated is None:
+                raise RuntimeError("translation failed")
+            out.append(m.group(1) + translated)
+        elif re.match(r"---+$", stripped):
+            flush_para()
+            out.append(line)
+        else:
+            para.append(stripped)
+    flush_para()
+    return "\n".join(out).strip()
+
+
+def english_version(post, en_posts):
+    """記事の英語版 {title, description, body} を返す。無理なら None。"""
+    base = post["slug"]
+    if base in en_posts:  # 手書きの .en.md を最優先
+        e = en_posts[base]
+        return {"title": e["title"], "description": e["description"], "body": e["body"]}
+    if post["lang"] == "en":
+        return {"title": post["title"], "description": post["description"],
+                "body": post["body"]}
+    digest = hashlib.sha256(
+        (post["title"] + "\n" + post["description"] + "\n" + post["body"])
+        .encode("utf-8")).hexdigest()
+    cache_file = TRANSLATIONS / f"{base}.en.json"
+    if cache_file.exists():
+        try:
+            cache = json.loads(cache_file.read_text(encoding="utf-8"))
+            if cache.get("source_hash") == digest:
+                return cache
+        except Exception:
+            pass
+    if os.environ.get("BLOG_NO_TRANSLATE"):
+        return None
+    try:
+        title = translate_text(post["title"])
+        description = translate_text(post["description"])
+        body = translate_markdown(post["body"])
+        if title is None or description is None:
+            return None
+    except Exception:
+        return None
+    result = {"source_hash": digest, "title": title,
+              "description": description, "body": body}
+    TRANSLATIONS.mkdir(exist_ok=True)
+    cache_file.write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                          encoding="utf-8")
+    print(f"translated: {base}")
+    return result
 
 
 def inline(s):
@@ -167,10 +341,11 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 <body>
 <header class="site">
 <div class="wrap">
+<button type="button" id="lang-toggle" aria-label="Switch to English">English</button>
 <p class="blog-title"><a href="{home}" {i18n_attrs(SITE_NAME, SITE_NAME_EN)}>{SITE_NAME}</a></p>
 <p class="tagline" {i18n_attrs(TAGLINE, TAGLINE_EN)}>{TAGLINE}</p>
 <nav class="site" aria-label="サイト内ナビゲーション">
-{nav}<button type="button" id="lang-toggle" aria-label="Switch to English">English</button>
+{nav}
 </nav>
 </div>
 </header>
@@ -233,18 +408,32 @@ def post_list(posts, depth=0):
         return f'<p class="empty" {i18n_attrs("まだ記事がありません。", "No posts yet.")}>まだ記事がありません。</p>'
     lis = []
     for p in posts:
+        en = p.get("en") or {}
+        en_title = en.get("title", p["title"])
+        en_desc = en.get("description", p["description"])
         lis.append(
-            f'<li data-post-lang="{p["lang"]}"><time datetime="{p["date"]}">{p["date"]}</time>'
-            f'<span class="title"><a href="{root}posts/{p["slug"]}.html">{html.escape(p["title"])}</a></span>'
-            f'<p class="excerpt">{html.escape(p["description"][:90])}</p>'
+            f'<li><time datetime="{p["date"]}">{p["date"]}</time>'
+            f'<span class="title"><a href="{root}posts/{p["slug"]}.html">'
+            f'<span data-lang-block="ja">{html.escape(p["title"])}</span>'
+            f'<span data-lang-block="en" hidden>{html.escape(en_title)}</span></a></span>'
+            f'<p class="excerpt"><span data-lang-block="ja">{html.escape(p["description"][:90])}</span>'
+            f'<span data-lang-block="en" hidden>{html.escape(en_desc[:140])}</span></p>'
             f'<span class="tags">{tag_links(p["tags"], depth)}</span></li>')
     return '<ul class="posts">' + "".join(lis) + "</ul>"
 
 
 def build():
-    posts = [parse_post(p) for p in sorted((ROOT / "posts").glob("*.md"))
-             if not p.name.startswith("_")]
+    all_posts = [parse_post(p) for p in sorted((ROOT / "posts").glob("*.md"))
+                 if not p.name.startswith("_")]
+    # posts/<slug>.en.md は日本語記事の英語版として対にする（別記事にしない）
+    en_posts = {p["slug"][:-3]: p for p in all_posts if p["lang"] == "en"}
+    posts = [p for p in all_posts if p["lang"] == "ja"]
+    # 英語版だけの記事はそのまま記事として出す
+    posts += [p for base, p in en_posts.items()
+              if base not in {q["slug"] for q in posts}]
     posts.sort(key=lambda p: (p["date"], p["slug"]), reverse=True)  # 新しい順
+    for p in posts:
+        p["en"] = english_version(p, en_posts)
     for p in posts:
         p["url"] = f"{BASE}/posts/{p['slug']}.html"
     by_tag = defaultdict(list)
@@ -305,17 +494,22 @@ def build():
     for i, p in enumerate(posts):
         newer = posts[i - 1] if i > 0 else None
         older = posts[i + 1] if i + 1 < len(posts) else None
+        def bi_title(q):
+            en_t = (q.get("en") or {}).get("title", q["title"])
+            return (f'<span data-lang-block="ja">{html.escape(q["title"])}</span>'
+                    f'<span data-lang-block="en" hidden>{html.escape(en_t)}</span>')
+
         pager = '<nav class="pager" aria-label="前後の記事">'
-        pager += (f'<a href="{older["slug"]}.html">&larr; {html.escape(older["title"])}</a>'
+        pager += (f'<a href="{older["slug"]}.html">&larr; {bi_title(older)}</a>'
                   if older else "<span></span>")
-        pager += (f'<a href="{newer["slug"]}.html">{html.escape(newer["title"])} &rarr;</a>'
+        pager += (f'<a href="{newer["slug"]}.html">{bi_title(newer)} &rarr;</a>'
                   if newer else "<span></span>")
         pager += "</nav>"
         related = [q for q in posts if q is not p and set(q["tags"]) & set(p["tags"])][:3]
         rel = ""
         if related:
             rel = (f'<aside class="related"><h2 {i18n_attrs("近いテーマの記事", "Related posts")}>近いテーマの記事</h2><ul>' + "".join(
-                f'<li><a href="{q["slug"]}.html">{html.escape(q["title"])}</a></li>'
+                f'<li><a href="{q["slug"]}.html">{bi_title(q)}</a></li>'
                 for q in related) + "</ul></aside>")
         ld = ('<script type="application/ld+json">'
               f'{{"@context":"https://schema.org","@type":"BlogPosting",'
@@ -324,17 +518,30 @@ def build():
               f'"author":{{"@type":"Person","name":"寝坊ロケット"}},'
               f'"isPartOf":{{"@type":"Blog","name":"{SITE_NAME}","url":"{BASE}/"}}}}'
               '</script>')
+        en = p.get("en") or {"title": p["title"], "description": p["description"],
+                              "body": p["body"]}
+        meta = (f'<p class="meta"><time datetime="{p["date"]}">{p["date"]}</time>'
+                f'<span {i18n_attrs(f"｜読了時間 約{p["minutes"]}分", f" | {p["minutes"]} min read")}>'
+                f'｜読了時間 約{p["minutes"]}分</span> {tag_links(p["tags"], depth=1)}</p>')
         main = f"""<article>
+<div data-lang-block="ja">
 <h1>{html.escape(p["title"])}</h1>
-<p class="meta"><time datetime="{p["date"]}">{p["date"]}</time><span {i18n_attrs(f"｜読了時間 約{p['minutes']}分", f" | {p['minutes']} min read")}>｜読了時間 約{p["minutes"]}分</span> {tag_links(p["tags"], depth=1)}</p>
+{meta}
 {md_to_html(p["body"])}
+</div>
+<div data-lang-block="en" hidden>
+<h1>{html.escape(en["title"])}</h1>
+{meta}
+{md_to_html(en["body"])}
+</div>
 </article>
 {rel}
 {pager}"""
         (OUT / "posts" / f"{p['slug']}.html").write_text(
             page(f"{p['title']}｜{SITE_NAME}", p["description"], p["url"], main,
                  depth=1, og_type="article", extra=ld, narrow=True,
-                 title_en=f"{p['title']} | {SITE_NAME_EN}"), encoding="utf-8")
+                 title_en=f"{en['title']} | {SITE_NAME_EN}",
+                 desc_en=en["description"]), encoding="utf-8")
 
     # about
     about_src = ROOT / "about.md"

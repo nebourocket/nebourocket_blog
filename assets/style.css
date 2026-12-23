@@ -13,8 +13,8 @@ a:hover{text-decoration-color:var(--ink)}
 
 /* ヘッダー */
 header.site{border-bottom:1px solid var(--line)}
-header.site .wrap{padding-top:28px;padding-bottom:20px}
-.blog-title{font-size:20px;font-weight:700;margin:0;letter-spacing:.02em;line-height:1.45}
+header.site .wrap{padding-top:28px;padding-bottom:20px;position:relative}
+.blog-title{font-size:20px;font-weight:700;margin:0;letter-spacing:.02em;line-height:1.45;padding-right:96px}
 .blog-title a{text-decoration:none}
 .tagline{color:var(--muted);font-size:13.5px;margin:6px 0 0}
 nav.site{margin-top:14px;font-size:14px}
@@ -67,7 +67,7 @@ footer.site nav{margin-bottom:10px}
 footer.site nav a{color:var(--muted);text-decoration:none;margin-right:18px}
 footer.site nav a:hover{color:var(--ink)}
 footer.site p{margin:0}
-#lang-toggle{background:none;border:1px solid #444;color:var(--muted);border-radius:999px;padding:2px 12px;font-size:13px;cursor:pointer;margin-left:18px}
+#lang-toggle{position:absolute;top:20px;right:20px;background:none;border:1px solid #444;color:var(--muted);border-radius:999px;padding:2px 12px;font-size:13px;cursor:pointer}
 #lang-toggle:hover{color:var(--ink);border-color:#777}
 [hidden]{display:none!important}
 .pixel-surfer{text-align:center;margin:20px 0 2px;line-height:0}
