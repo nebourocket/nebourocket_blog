@@ -70,3 +70,10 @@ footer.site p{margin:0}
 #lang-toggle{background:none;border:1px solid #444;color:var(--muted);border-radius:999px;padding:2px 12px;font-size:13px;cursor:pointer;margin-left:18px}
 #lang-toggle:hover{color:var(--ink);border-color:#777}
 [hidden]{display:none!important}
+.pixel-surfer{text-align:center;margin:20px 0 2px;line-height:0}
+.pixel-surfer svg{image-rendering:pixelated}
+.pixel-surfer .surfer{animation:surfer-bob 2.4s ease-in-out infinite;transform-origin:32px 16px}
+.pixel-surfer .wave{animation:wave-flow 3s linear infinite}
+@keyframes surfer-bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2px) rotate(2deg)}}
+@keyframes wave-flow{from{transform:translateX(0)}to{transform:translateX(-16px)}}
+@media (prefers-reduced-motion:reduce){.pixel-surfer .surfer,.pixel-surfer .wave{animation:none}}

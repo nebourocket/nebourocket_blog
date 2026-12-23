@@ -180,6 +180,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 <footer class="site">
 <div class="wrap">
 <nav aria-label="フッターナビゲーション">{nav}</nav>
+{pixel_surfer()}
 <p {i18n_attrs("© 寝坊ロケット", "© Nebou Rocket")}>&copy; 寝坊ロケット</p>
 </div>
 </footer>
@@ -188,6 +189,38 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 </body>
 </html>
 """
+
+def pixel_surfer():
+    """フッター用ドット絵サーファー（外部画像なし・SVGの四角だけで描く）"""
+    colors = {"H": "#6b4423", "S": "#f2c79b", "R": "#e4572e", "B": "#2a9d8f", "Y": "#f4d35e"}
+    sprite = [
+        "....HHH.......",
+        "...HSSSH......",
+        "....SS........",
+        "..SRRRRS......",
+        "...RRRR.......",
+        "....RR........",
+        "...B.B........",
+        "..B...B.......",
+        ".S.....S......",
+        "YYYYYYYYYYYY..",
+    ]
+    rects = []
+    for y, row in enumerate(sprite):
+        for x, ch in enumerate(row):
+            if ch in colors:
+                rects.append(f'<rect x="{18 + x * 2}" y="{y * 2}" width="2" height="2" fill="{colors[ch]}"/>')
+    wave = []
+    for x in range(0, 96, 4):  # 横に流れる波（2周期分描いてループさせる）
+        y = 21 + (2 if (x // 4) % 2 else 0)
+        wave.append(f'<rect x="{x - 16}" y="{y}" width="4" height="2" fill="#2a9d8f"/>')
+        wave.append(f'<rect x="{x - 16}" y="{y + 3}" width="4" height="2" fill="#1d6f77"/>')
+    return ('<div class="pixel-surfer" aria-hidden="true">'
+            '<svg viewBox="0 0 64 28" width="160" height="70" shape-rendering="crispEdges">'
+            f'<g class="wave">{"".join(wave)}</g>'
+            f'<g class="surfer">{"".join(rects)}</g>'
+            "</svg></div>")
+
 
 def tag_links(tags, depth=0):
     root = "../" * depth
