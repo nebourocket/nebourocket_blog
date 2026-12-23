@@ -1,4 +1,4 @@
-# 少なく持って、深く進む
+# 南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット
 
 寝坊ロケットのブログです。公開URL: https://nebourocket.is-a.dev/nebourocket_blog/
 

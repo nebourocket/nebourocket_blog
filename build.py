@@ -18,9 +18,9 @@ ROOT = Path(__file__).parent
 OUT = ROOT / "_site"
 DOCS = ROOT / "docs"
 BASE = "https://nebourocket.is-a.dev/nebourocket_blog"
-SITE_NAME = "少なく持って、深く進む"
-TAGLINE = "南国の島でのんびり暮らす日を目指して。寝坊ロケットのブログです。"
-DESCRIPTION = ("ミニマリストとシンプリストの間で彷徨うエンジニア、寝坊ロケットのブログ。"
+SITE_NAME = "南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット"
+TAGLINE = "少なく持って、筋トレして、波を待つ。南の島でのんびり暮らす日を目指すエンジニアの記録です。"
+DESCRIPTION = ("南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット。ミニマリストとシンプリストの間で彷徨うエンジニアの記録。"
                "南国の島でのんびり暮らす目標を叶えるまでの物語。暮らし・筋トレ・研究・作ることを、"
                "思いついたときに少しずつ書いていきます。")
 
@@ -145,7 +145,7 @@ def page(title, desc, url, main, depth=0, og_type="website", extra="", narrow=Fa
 <body>
 <header class="site">
 <div class="wrap">
-<p class="blog-title"><a href="{home}">少なく持って、深く進む</a></p>
+<p class="blog-title"><a href="{home}">{SITE_NAME}</a></p>
 <p class="tagline">{TAGLINE}</p>
 <nav class="site" aria-label="サイト内ナビゲーション">
 <a href="{home}">記事</a><a href="{root}about.html">このブログについて</a><a href="https://note.com/nebourocket">note</a><a href="{root}feed.xml">RSS</a>
@@ -222,7 +222,7 @@ def build():
           f'"url":"{BASE}/","inLanguage":"ja","author":{{"@type":"Person","name":"寝坊ロケット"}}}}'
           '</script>')
     (OUT / "index.html").write_text(
-        page(f"{SITE_NAME}｜寝坊ロケットのブログ", DESCRIPTION, f"{BASE}/",
+        page(SITE_NAME, DESCRIPTION, f"{BASE}/",
              intro + tag_cloud + '<h2 class="list-head">記事</h2>' + post_list(posts),
              extra=ld), encoding="utf-8")
 
@@ -278,7 +278,7 @@ def build():
           f'"author":{{"@type":"Person","name":"寝坊ロケット"}}}}</script>')
     (OUT / "about.html").write_text(page(
         f"このブログについて｜{SITE_NAME}",
-        "ブログ「少なく持って、深く進む」と筆者・寝坊ロケットについて。",
+        "ブログ「南の島をめざすミニマリストエンジニアの波待ちブログ | 寝坊ロケット」と筆者・寝坊ロケットについて。",
         f"{BASE}/about.html",
         f"<article><h1>このブログについて</h1>\n{about_body}</article>", extra=ld, narrow=True),
         encoding="utf-8")
