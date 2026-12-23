@@ -1,4 +1,5 @@
 """Regression tests for template and code-rendering design changes."""
+import hashlib
 import json
 import os
 import re
@@ -12,6 +13,13 @@ import build
 
 
 class DesignTest(unittest.TestCase):
+    def test_versioned_asset_urls(self):
+        output = build.page("t", "d", build.BASE + "/test.html", "<p>safe</p>")
+        root = Path(build.__file__).resolve().parent / "assets"
+        for name in ("style.css", "lang.js"):
+            version = hashlib.sha256((root / name).read_bytes()).hexdigest()[:12]
+            self.assertIn(f"assets/{name}?v={version}", output)
+
     def test_i18n_script_data_does_not_close_script(self):
         title = '</script><script>alert(1)</script>&'
         rendered = build.page(title, "description", build.BASE + "/test.html", "<p>safe</p>")
